@@ -1,0 +1,3 @@
+include README.md PYPI.md LICENSE SKILL.md
+include examples/demo.py
+include beatapi_magi_2_5/model.json

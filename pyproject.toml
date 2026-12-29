@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "beatapi-magi-2-5"
+version = "0.1.0"
+description = "MAGI-2.5 API preview | Python and TypeScript SDK for migration planning on BeatAPI. Compare readiness with MAGI-2."
+readme = "PYPI.md"
+requires-python = ">=3.10"
+license = "MIT"
+dependencies = []
+[project.urls]
+Homepage = "https://beatapi.io/magi-2-5-api"
+[tool.setuptools]
+packages = ["beatapi_magi_2_5"]
+
+[tool.setuptools.package-data]
+beatapi_magi_2_5 = ["model.json"]
