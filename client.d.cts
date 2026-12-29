@@ -1,40 +1,43 @@
-export const MODEL: string;
+export const MODEL: "magi-2.5-beta";
 export interface Input {
   prompt: string;
   duration?: number;
+  aspect_ratio?: "16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "21:9";
+  reference_images?: string[];
+  reference_videos?: string[];
+  reference_audios?: string[];
+  resolution?: "1080p";
+  generate_audio?: true;
 }
-export interface Payload extends Required<Input> {
-  model: string;
+export interface Payload extends Input {
+  model: typeof MODEL;
+  duration: number;
+  aspect_ratio: NonNullable<Input["aspect_ratio"]>;
   resolution: "1080p";
-  aspect_ratio: "16:9";
   generate_audio: true;
 }
-export type Done = { id: string; status: "succeeded"; url: string };
-interface Comparison {
-  target: {
-    name: "MAGI-2.5";
-    status: "coming_soon";
-    verifyBeforeMigration: string[];
-  };
-}
-export interface Draft extends Comparison {
-  brief: string;
-  dryRun: true;
-  baseline: { model: string; request: Payload };
-}
-export interface Recorded<T> extends Comparison {
-  brief?: string;
-  dryRun: false;
-  baseline: { model: string; task: T };
-}
+export type Done = {
+  id: string;
+  status: "succeeded";
+  url: string;
+  urls: string[];
+};
 export type Task =
   Done | { id: string; status: "queued" | "processing"; delay: number };
+export interface Draft {
+  dryRun: true;
+  request: Payload;
+}
+export interface Recorded<T> {
+  dryRun: false;
+  task: T;
+}
 export type Result = Draft | Recorded<Task>;
 export function plan(input: Input): Draft;
-export function compare(
+export function generate(
   input: Input,
   options?: {
-    confirmPaid?: boolean;
+    confirmBetaPaid?: boolean;
     apiKey?: string;
     requestId?: string;
     wait?: boolean;

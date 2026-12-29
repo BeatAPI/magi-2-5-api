@@ -1,63 +1,94 @@
-# MAGI-2.5 API migration | Python and TypeScript SDK
+# MAGI-2.5 Beta | Python and TypeScript SDK
 
 [BeatAPI overview](https://beatapi.io/magi-2-5-api) · **[Beta API docs](https://beatapi.io/docs/api-reference/video-api/magi-2-5-beta)** | Earlier coverage · [GitBook](https://beatapi.gitbook.io/beatapi/model-guides/magi-2-5-api-guide) · [Spotify EP18](https://open.spotify.com/episode/4Ocvc2pnZ9D3D5NZxC58st) · [Zenodo preprint](https://zenodo.org/records/25748790)
 
-Use the SDK’s offline checklist to compare your workflow with the Beta docs. **This tool cannot submit MAGI-2.5 Beta jobs.** Approve a paid comparison only if you want a MAGI-2 baseline.
+Plan a shot locally with version 0.2.0. Check the model and duration before spending credits. **Keep payment approval off until you review the request and its cost.**
 
-![MAGI-2.5 migration checklist for Python and TypeScript SDK](cover.png)
+![MAGI-2.5 API for Python and TypeScript](cover.png)
 
-## Inspect a migration plan offline
+## Preview a request without a key
 
-From a source checkout, use a Python 3.10+ virtual environment or Node.js 22.14+. Both demos print a comparison without credentials. Neither demo submits a job.
-
-```sh
-python -m pip install .
-python examples/demo.py
-```
-
-```sh
-npm ci --ignore-scripts
-npm run build
-node dist/examples/demo.js
-```
-
-## Compare from an installed package
+Use a trusted 0.2.0 checkout with Python 3.10+ or Node.js 22.14+. Registry publication is pending. With the 0.2.0 SDK installed, both examples print `magi-2.5-beta` and `8`. Neither sends a request.
 
 ```python
 from beatapi_magi_2_5 import plan
 
-report = plan("Track a paper boat through a stone arch in soft rain.")
-assert report["target"]["verifyBeforeMigration"]
-assert report["dryRun"]
+prompt = "Follow a paper boat under a stone arch in the rain."
+draft = plan(prompt, 8)
+assert draft["dryRun"]
+print(draft["request"]["model"], draft["request"]["duration"])
 ```
 
 ```ts
 import { plan } from "@beatapi/magi-2-5-api";
-const report = plan({ prompt: "Track a paper boat through a stone arch in soft rain." });
-console.log(report.target.verifyBeforeMigration);
+const input = { prompt: "Follow a paper boat under a stone arch in the rain.", duration: 8 };
+const draft = plan(input);
+console.log(draft.request.model, draft.request.duration);
 ```
 
-Use `compare` for the same report with an optional paid baseline. Only after approving the cost, pass `confirm_paid=True, api_key=key, request_id=uuid` in Python or a second options object `{confirmPaid: true, apiKey: key, requestId: uuid}` in TypeScript. Keep the request UUID and brief privately. Set `wait=False` or `wait: false` to persist the task ID immediately.
+From a trusted source checkout, install into a virtual environment with `python -m pip install .` and run `python examples/demo.py`. For TypeScript, run `npm ci --ignore-scripts`, `npm run build` and `node dist/examples/demo.js`. These demos use the five-second default. Dependency installation can require network access.
 
-When the baseline is pending, read `t` from `baseline.task` and resume the comparison with `poll(t["id"], api_key=key, initial_delay=t["delay"])` or `await poll(t.id, key, t.delay)`. This returns the readiness checklist and updated task without the original brief. The two SDKs share the baseline configuration in `beatapi_magi_2_5/model.json`.
+Choose 4–30 whole seconds. For portrait video, set `aspect_ratio` to `9:16`. The SDK requests 1080p with audio. Optional `reference_images`, `reference_videos` and `reference_audios` take arrays of public HTTPS links (up to 10, 5 and 5 respectively). The preview checks structure locally. Check media access and duration separately against the Beta docs.
 
-## Read the migration report
+## Migrate from 0.1.0
 
-Use the same shot brief to decide what you can carry forward. For a paper boat passing under an arch, record whether it stays in frame and whether the rain sound matches the scene. Keep those observations with your brief for a future comparison. No MAGI-2.5 output has been measured here.
+Replace `compare` and the MAGI-2 baseline with a fresh Beta plan. Read `request.model` instead of `target.verifyBeforeMigration`. Old approvals and task IDs do not carry over. The preview cannot verify service availability or output quality.
 
-| Check on 2026-12-29 | MAGI-2.5 target | MAGI-2 baseline |
-| --- | --- | --- |
-| Role in this planner | Migration checklist | Optional paid comparison |
-| Request | Verify the current request fields before migration | This planner uses text, 4–30 whole seconds, 16:9, 1080p and synchronized audio |
-| Price | Check current pricing for the selected version | $0.64 for eight seconds at the listed rate |
-| Result | No submission, task or video | Optional paid task with a private URL on success |
+## Approve one paid video
 
-The planner uses a fixed `target.status` value. It does not check service availability. Use `target.verifyBeforeMigration` as a checklist. Only `baseline.request` contains a request body. For a paid comparison, `baseline.task` contains the task state instead. Never assume the target will accept the same fields. Recheck the official contract and pricing before using either side.
+Review the exact preview and [current price](https://api.beatapi.io/v1/pricing) with the person paying. Use these functions on a trusted server. Calling them without approval returns a local draft. Pass approval only for the reviewed inputs and cost, a server-side key and a fresh UUID string for this job. Keep the UUID privately before submitting.
+
+Supply a function that saves the returned task ID privately before polling. Use an async callback in TypeScript and a synchronous callback in Python. Call the submission function once. It returns the final video URLs after success. A queued or processing response needs status reads, while an immediate success needs none.
+
+### TypeScript
+
+```ts
+import { generate, plan, poll, type Input } from "@beatapi/magi-2-5-api";
+
+export async function submitVideo(
+  input: Input,
+  key: string,
+  uid: string,
+  saveTaskId: (id: string) => Promise<void>,
+  approved = false,
+) {
+  if (approved !== true) return plan(input);
+  const result = await generate(input, {
+    confirmBetaPaid: true, apiKey: key, requestId: uid, wait: false,
+  });
+  if (result.dryRun) return result;
+  const t = result.task;
+  await saveTaskId(t.id);
+  const done = t.status === "succeeded"
+    ? t
+    : (await poll(t.id, key, t.delay)).task;
+  return done.urls;
+}
+```
+
+### Python
+
+```python
+from beatapi_magi_2_5 import generate, plan, poll
+
+def submit_video(prompt, duration, key, uid, save_task_id, *, approved=False, **inputs):
+    if approved is not True:
+        return plan(prompt, duration, **inputs)
+    result = generate(
+        prompt, duration, **inputs,
+        confirm_beta_paid=True, api_key=key, request_id=uid, wait=False
+    )
+    if result["dryRun"]:
+        return result
+    t = result["task"]
+    save_task_id(t["id"])
+    if t["status"] in ("queued", "processing"):
+        result = poll(t["id"], api_key=key, initial_delay=t["delay"])
+    return result["task"]["urls"]
+```
+
+The SDK has no cross-call lock. Let errors stop the operation. If saving the ID or checking status fails, recover the existing job through task history or use `poll` with its known ID. The SDK does not download the video.
+
+After HTTP 409, an interrupted submission or a timeout, check task history before taking any further action. Never resubmit automatically. Polling stops after 60 reads or ten minutes, with a 20-second limit per request. A local timeout does not cancel a remote job. Keep keys, prompts, IDs and output links private. No paid generation was tested for this guide.
 
 [Self-hosting cost study · replication files (v2026.12.1)](https://github.com/BeatAPI/open-weight-video-api-economics-benchmark/releases/tag/v2026.12.1) · [BeatAPI gallery](https://beatapi.io/magi-2-5-prompts)
-
-## Avoid duplicate charges
-
-A paid comparison submits one baseline request. Use a fresh UUID for each separately approved job. Within 24 hours, the same idempotency key and byte-identical request can replay a successful response. On an interrupted submission or HTTP 409, check task history before doing anything else. On HTTP 401 check the credential, on 402 check the balance, and on 429 wait before checking again.
-
-Polling follows the server delay, with an eight-second fallback, up to 60 reads or ten minutes. Each request has a 20-second limit. Failure or an unexpected response stops the client. A local timeout does not cancel a submitted job. Protect the brief, task ID, key and output URL. The client never downloads the video.

@@ -24,7 +24,7 @@ def response(status, body):
 
 
 opts = dict(
-    confirm_paid=True, api_key="offline-marker", request_id="test-request-id-123"
+    confirm_beta_paid=True, api_key="offline-marker", request_id="test-request-id-123"
 )
 done = task("succeeded", output={"url": "https://media.beatapi.io/demo.mp4"})
 
@@ -35,36 +35,93 @@ class ClientTests(unittest.TestCase):
         self.conn = self.net.start().return_value
         self.addCleanup(self.net.stop)
 
-    def test_migration(self):
-        draft = c.plan("boat")
-        self.assertEqual(draft["brief"], draft["baseline"]["request"]["prompt"])
-        self.conn.request.assert_not_called()
-        self.conn.getresponse.side_effect = [response(201, done), response(200, done)]
-        paid = c.compare("boat", **opts)
-        resumed = c.poll("task_demo", api_key="offline")
-        for result in (draft, paid, resumed):
-            self.assertEqual(
-                set(result["target"]), {"name", "status", "verifyBeforeMigration"}
-            )
-            self.assertEqual(result["target"]["name"], "MAGI-2.5")
-            self.assertEqual(result["target"]["status"], "coming_soon")
-            self.assertEqual(result["baseline"]["model"], c.MODEL)
+    def test_poll_interval(self):
+        self.assertEqual(c._parse(task("queued"), None)["delay"], 8)
+        for value in [1, 8, 600]:
+            body = task("processing", poll_after_seconds=value)
+            self.assertEqual(c._parse(body, None)["delay"], value)
+        for value in [None, 0, -1, 1.5, 601, False, "8"]:
+            with self.subTest(value=value), self.assertRaisesRegex(
+                c.MagiError, "Invalid polling interval"
+            ):
+                c._parse(task("queued", poll_after_seconds=value), None)
+
+    def test_beta(self):
+        self.assertEqual(c.MODEL, "magi-2.5-beta")
+        self.assertFalse(hasattr(c, "compare"))
         self.assertEqual(
-            [item.args[0] for item in self.conn.request.call_args_list], ["POST", "GET"]
+            c.plan("boat")["request"],
+            dict(
+                prompt="boat",
+                model=c.MODEL,
+                duration=5,
+                resolution="1080p",
+                aspect_ratio="16:9",
+                generate_audio=True,
+            ),
         )
-        body = json.loads(self.conn.request.call_args_list[0].args[2])
-        self.assertEqual(body, draft["baseline"]["request"])
+        refs = {}
+        for key, limit in dict(
+            reference_images=10, reference_videos=5, reference_audios=5
+        ).items():
+            refs[key] = ["https://example.org/asset"] * limit
+            for invalid in [
+                None,
+                [],
+                refs[key] + refs[key][:1],
+                ["http://host"],
+                ["https://a:b@host"],
+                ["https:///path"],
+            ]:
+                with self.assertRaises(c.MagiError):
+                    c.generate("boat", **opts, **{key: invalid})
+        for bad in [
+            dict(seed=1),
+            dict(images=[]),
+            dict(model="magi-2"),
+            dict(confirm_paid=True),
+            dict(generate_audio=False),
+            dict(aspect_ratio="9:9"),
+            dict(resolution="720p"),
+        ]:
+            with self.assertRaises(c.MagiError):
+                c.generate("boat", **opts, **bad)
+        with self.assertRaises(c.MagiError):
+            c.plan("🌸" * 15001)
+        self.conn.request.assert_not_called()
+        urls = ["https://example.org/video1", "https://example.org/video2"]
+        self.conn.getresponse.return_value = response(
+            201,
+            task(
+                "succeeded", output={"media": [dict(type="video", url=x) for x in urls]}
+            ),
+        )
+        actual = c.generate("🌸" * 15000, 30, aspect_ratio="21:9", **refs, **opts)
+        self.assertEqual(actual["task"]["urls"], urls)
+        self.assertEqual(
+            json.loads(self.conn.request.call_args.args[2]),
+            dict(
+                model=c.MODEL,
+                prompt="🌸" * 15000,
+                duration=30,
+                resolution="1080p",
+                aspect_ratio="21:9",
+                generate_audio=True,
+                **refs,
+            ),
+        )
+        self.conn.request.assert_called_once()
 
     def test_preview(self):
         for flag in [1, None, False, "true"]:
-            self.assertTrue(c.compare("boat", confirm_paid=flag)["dryRun"])
+            self.assertTrue(c.generate("boat", confirm_beta_paid=flag)["dryRun"])
         for text, d in [(" ", 8), ("x", 3), ("x", 31), ("x", 4.5)]:
             with self.assertRaises(c.MagiError):
                 c.plan(text, d)
         with self.assertRaises(c.MagiError):
             c.poll("../bad", api_key="offline")
         with self.assertRaises(c.MagiError):
-            c.compare("boat", confirm_paid=True)
+            c.generate("boat", confirm_beta_paid=True)
         self.conn.request.assert_not_called()
 
     @patch.object(c.time, "sleep")
@@ -74,15 +131,13 @@ class ClientTests(unittest.TestCase):
             response(200, done),
         ]
         self.assertEqual(
-            c.compare("boat", **opts)["baseline"]["task"]["url"],
+            c.generate("boat", **opts)["task"]["url"],
             done["data"]["output"]["url"],
         )
         sleep.assert_called_once_with(3)
         send, get = self.conn.request.call_args_list
         self.assertEqual(send.args[:2], ("POST", "/v1/videos/tasks"))
-        self.assertEqual(
-            json.loads(send.args[2]), c.plan("boat")["baseline"]["request"]
-        )
+        self.assertEqual(json.loads(send.args[2]), c.plan("boat")["request"])
         self.assertEqual(send.args[3]["Idempotency-Key"], opts["request_id"])
         self.assertEqual(get.args, ("GET", "/v1/tasks/task_demo"))
 
@@ -99,6 +154,10 @@ class ClientTests(unittest.TestCase):
             {},
             task("failed", error_message=opts["api_key"]),
             task("editing"),
+            task("queued", model="magi-2"),
+            task(
+                "succeeded", output={"media": [{"type": "video", "url": "http://bad"}]}
+            ),
             task("succeeded"),
             task("succeeded", output={"url": "http://bad"}),
             task("queued", poll_after_seconds=-1),
@@ -110,10 +169,10 @@ class ClientTests(unittest.TestCase):
         for code in [302, 401, 402, 409, 429, 503]:
             self.conn.getresponse.return_value = response(code, {})
             with self.assertRaisesRegex(c.MagiError, str(code)):
-                c.compare("boat", **opts)
+                c.generate("boat", **opts)
         self.conn.getresponse.side_effect = OSError(opts["api_key"])
         with self.assertRaisesRegex(c.MagiError, "Transport"):
-            c.compare("boat", **opts)
+            c.generate("boat", **opts)
 
 
 class DeadlineTests(unittest.TestCase):
@@ -219,7 +278,7 @@ class DeadlineTests(unittest.TestCase):
             start = time.monotonic()
             try:
                 with self.assertRaisesRegex(c.MagiError, "Request time limit"):
-                    c.compare("boat", **opts)
+                    c.generate("boat", **opts)
                 self.assertLess(time.monotonic() - start, 0.8)
             finally:
                 release.set()

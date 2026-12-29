@@ -1,44 +1,33 @@
-# MAGI-2.5 API migration | Python and TypeScript SDK
+# MAGI-2.5 Beta for Python
 
-[BeatAPI overview](https://beatapi.io/magi-2-5-api) · [Beta API docs](https://beatapi.io/docs/api-reference/video-api/magi-2-5-beta)
+[BeatAPI overview](https://beatapi.io/magi-2-5-api) · [Beta API contract](https://beatapi.io/docs/api-reference/video-api/magi-2-5-beta) · [Current pricing](https://api.beatapi.io/v1/pricing)
 
-Use the SDK’s offline checklist to compare your workflow with the Beta docs. **This SDK cannot submit MAGI-2.5 Beta jobs.** A paid comparison requires explicit approval and submits only a MAGI-2 baseline.
-
-## Compare from an installed package
+Preview an eight-second video request locally with Python 3.10+ and `beatapi-magi-2-5` 0.2.0. This example needs no key and makes no network requests.
 
 ```python
 from beatapi_magi_2_5 import plan
 
-report = plan("Track a paper boat through a stone arch in soft rain.")
-assert report["target"]["verifyBeforeMigration"]
-assert report["dryRun"]
+prompt = "Follow a paper boat under a stone arch in the rain."
+draft = plan(prompt, 8)
+assert draft["dryRun"]
+assert draft["request"]["generate_audio"] is True
+print(draft["request"]["model"], draft["request"]["duration"])
 ```
 
-```ts
-import { plan } from "@beatapi/magi-2-5-api";
-const report = plan({ prompt: "Track a paper boat through a stone arch in soft rain." });
-console.log(report.target.verifyBeforeMigration);
-```
+The example prints `magi-2.5-beta 8`. Omit the duration for five seconds. Choose 4–30 whole seconds at 1080p with synchronized sound. The default aspect ratio is `16:9`. For portrait video, pass `aspect_ratio="9:16"`.
 
-Use `compare` for the same report with an optional paid baseline. Only after approving the cost, pass `confirm_paid=True, api_key=key, request_id=uuid` in Python or a second options object `{confirmPaid: true, apiKey: key, requestId: uuid}` in TypeScript. Keep the request UUID and brief privately. Set `wait=False` or `wait: false` to persist the task ID immediately.
+For reference footage, supply lists of public HTTPS URLs in `reference_images` (up to 10), `reference_videos` (up to 5) or `reference_audios` (up to 5). Refer to them by position in your prompt with `@image1`, `@video1` and `@audio1`. Each video or audio clip must last 2–30 seconds, with a 30-second total per kind. Check rights, media format, duration and accessibility separately. Planning validates the request structure without fetching files or checking service availability.
 
-When the baseline is pending, read `t` from `baseline.task` and resume the comparison with `poll(t["id"], api_key=key, initial_delay=t["delay"])` or `await poll(t.id, key, t.delay)`. This returns the readiness checklist and updated task without the original brief. The two SDKs share the baseline configuration in `beatapi_magi_2_5/model.json`.
+## Moving from 0.1.0
 
-## Read the migration report
+Replace `compare` with `plan` and read `draft["request"]`. The old MAGI-2 baseline approval cannot authorize a Beta job. Start with a new preview and a new decision about cost. No video was generated to test this package.
 
-Use the same shot brief to decide what you can carry forward. For a paper boat passing under an arch, record whether it stays in frame and whether the rain sound matches the scene. Keep those observations with your brief for a future comparison. No MAGI-2.5 output has been measured here.
+## Approve one paid video
 
-| Check on 2026-12-29 | MAGI-2.5 target | MAGI-2 baseline |
-| --- | --- | --- |
-| Role in this planner | Migration checklist | Optional paid comparison |
-| Request | Verify the current request fields before migration | This planner uses text, 4–30 whole seconds, 16:9, 1080p and synchronized audio |
-| Price | Check current pricing for the selected version | $0.64 for eight seconds at the listed rate |
-| Result | No submission, task or video | Optional paid task with a private URL on success |
+On 2026-12-29 the published Beta rate was USD 1.20 per video for all supported durations. Check the current price and obtain explicit approval for this exact request. Without approval, stop at the local draft.
 
-The planner uses a fixed `target.status` value. It does not check service availability. Use `target.verifyBeforeMigration` as a checklist. Only `baseline.request` contains a request body. For a paid comparison, `baseline.task` contains the task state instead. Never assume the target will accept the same fields. Recheck the official contract and pricing before using either side.
+Only after approval, import `generate` and `poll` from `beatapi_magi_2_5`. Call `generate` once with the same shot inputs and the options `confirm_beta_paid=True, api_key=key, request_id=uid, wait=False`. Load the key server-side and save a fresh UUID string as `uid` for this job. Keep the key, inputs, IDs and results private.
 
-## Avoid duplicate charges
+Save `t = result["task"]` from the returned result. For a pending task, use `result = poll(t["id"], api_key=key, initial_delay=t["delay"])` to read that job. On success, read `result["task"]["urls"]`. The SDK polls without registering callbacks or downloading the video.
 
-A paid comparison submits one baseline request. Use a fresh UUID for each separately approved job. Within 24 hours, the same idempotency key and byte-identical request can replay a successful response. On an interrupted submission or HTTP 409, check task history before doing anything else. On HTTP 401 check the credential, on 402 check the balance, and on 429 wait before checking again.
-
-Polling follows the server delay, with an eight-second fallback, up to 60 reads or ten minutes. Each request has a 20-second limit. Failure or an unexpected response stops the client. A local timeout does not cancel a submitted job. Protect the brief, task ID, key and output URL. The client never downloads the video.
+The SDK never retries a submission automatically. Calling it twice can send two requests. After a timeout, an uncertain response or HTTP 409, check task history first. An idempotent replay requires the same key, path and byte-identical body within 24 hours of a successful request. Polling follows the server interval, defaulting to eight seconds when omitted. It stops after 60 reads or ten minutes, with a 20-second limit per request. A local timeout does not cancel the remote job.

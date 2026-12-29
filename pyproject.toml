@@ -3,8 +3,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "beatapi-magi-2-5"
-version = "0.1.0"
-description = "MAGI-2.5 API preview | Python and TypeScript SDK for migration planning on BeatAPI. Compare readiness with MAGI-2."
+version = "0.2.0"
+description = "Python SDK for MAGI-2.5 Beta on BeatAPI. Plan text and reference videos offline. Paid generation requires explicit approval."
 readme = "PYPI.md"
 requires-python = ">=3.10"
 license = "MIT"

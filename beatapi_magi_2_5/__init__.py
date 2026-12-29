@@ -1,4 +1,4 @@
-"""MAGI-2.5 migration planner with an optional MAGI-2 baseline."""
+"""MAGI-2.5 Beta. Planning never submits a task."""
 
 import http.client
 import json
@@ -21,27 +21,37 @@ class MagiError(RuntimeError):
     """Public, sanitized diagnostic."""
 
 
-def _report(baseline, dry_run, brief=None):
-    result = dict(
-        target=dict(
-            name="MAGI-2.5",
-            status="coming_soon",
-            verifyBeforeMigration=[
-                "model ID",
-                "input schema",
-                "price",
-                "task lifecycle",
-            ],
-        ),
-        baseline=dict(model=MODEL, **baseline),
-        dryRun=dry_run,
-    )
-    if brief is not None:
-        result["brief"] = brief
-    return result
+_CAPS = {"reference_images": 10, "reference_videos": 5, "reference_audios": 5}
 
 
-def plan(prompt: str, duration: int = 8) -> dict:
+def _https(url):
+    if (
+        not isinstance(url, str)
+        or not re.fullmatch(r"https://[^\s\\/?#@]+(?:[/?#][^\s\\]*)?", url)
+        or re.search(r"[\x00-\x1f\x7f\ud800-\udfff]", url)
+    ):
+        return False
+    try:
+        parts = urlsplit(url)
+        return bool(
+            parts.hostname
+            and not parts.username
+            and not parts.password
+            and parts.port != 0
+        )
+    except ValueError:
+        return False
+
+
+def plan(
+    prompt: str,
+    duration: int = 5,
+    *,
+    aspect_ratio="16:9",
+    resolution="1080p",
+    generate_audio=True,
+    **refs,
+) -> dict:
     if (
         not isinstance(prompt, str)
         or not prompt.strip()
@@ -51,15 +61,34 @@ def plan(prompt: str, duration: int = 8) -> dict:
         raise MagiError("Enter 1 to 15000 valid characters")
     if type(duration) is not int or not 4 <= duration <= 30:
         raise MagiError("Use 4 to 30 whole seconds")
+    if (
+        aspect_ratio not in ("16:9", "9:16", "1:1", "4:3", "3:4", "21:9")
+        or resolution != "1080p"
+        or generate_audio is not True
+    ):
+        raise MagiError("Invalid Beta video settings")
     payload = dict(
         model=MODEL,
         prompt=prompt,
         duration=duration,
-        resolution="1080p",
-        aspect_ratio="16:9",
+        aspect_ratio=aspect_ratio,
+        resolution=resolution,
         generate_audio=True,
     )
-    return _report(dict(request=payload), True, prompt)
+    if refs.keys() - _CAPS.keys():
+        raise MagiError("Unsupported Beta parameters")
+    for field, limit in _CAPS.items():
+        if field not in refs:
+            continue
+        items = refs[field]
+        if (
+            type(items) is not list
+            or not 1 <= len(items) <= limit
+            or not all(_https(x) for x in items)
+        ):
+            raise MagiError(f"Invalid {field}")
+        payload[field] = items.copy()
+    return dict(dryRun=True, request=payload)
 
 
 def _valid_id(value):
@@ -82,19 +111,21 @@ def _parse(body, expected):
         raise MagiError("Task failed")
     if state == "succeeded":
         out = t.get("output")
-        url = out.get("url") if isinstance(out, dict) else None
-        if isinstance(url, str) and re.fullmatch(r"https://[^\s\\]+", url):
-            try:
-                parsed = urlsplit(url)
-                if (
-                    parsed.hostname
-                    and not parsed.username
-                    and not parsed.password
-                    and parsed.port != 0
-                ):
-                    return dict(id=t["id"], status=state, url=url)
-            except ValueError:
-                pass
+        if isinstance(out, dict):
+            media = out.get("media")
+            urls = (
+                [out.get("url")]
+                if "media" not in out
+                else [
+                    m.get("url")
+                    for m in media
+                    if isinstance(m, dict) and m.get("type") == "video"
+                ]
+                if isinstance(media, list)
+                else []
+            )
+            if urls and all(_https(u) for u in urls):
+                return dict(id=t["id"], status=state, url=urls[0], urls=urls)
         raise MagiError("Missing secure video URL")
     if state not in ("queued", "processing"):
         raise MagiError("Unexpected video status")
@@ -192,8 +223,8 @@ def _request(key, task_id=None, payload=None, nonce=None, *, deadline=None):
 
 
 def poll(task_id: str, *, api_key: str, initial_delay: int = 0) -> dict:
-    """Resume a migration baseline with GET only."""
-    return _report(dict(task=_wait(task_id, api_key, initial_delay)), False)
+    """Read a Beta task with GET only."""
+    return dict(dryRun=False, task=_wait(task_id, api_key, initial_delay))
 
 
 def _wait(task_id, api_key, initial_delay):
@@ -222,20 +253,21 @@ def _wait(task_id, api_key, initial_delay):
         raise MagiError(f"{task_id} — {err}") from None
 
 
-def compare(
+def generate(
     prompt: str,
-    duration: int = 8,
+    duration: int = 5,
     *,
     api_key=None,
     request_id=None,
-    confirm_paid=False,
+    confirm_beta_paid=False,
     wait=True,
+    **inputs,
 ) -> dict:
-    """Plan a migration. Only explicit confirmation sends the baseline request."""
-    draft = plan(prompt, duration)
-    if confirm_paid is not True:
+    """Only explicit Beta approval sends a request."""
+    draft = plan(prompt, duration, **inputs)
+    if confirm_beta_paid is not True:
         return draft
-    payload = draft["baseline"]["request"]
+    payload = draft["request"]
     if not isinstance(request_id, str) or not re.fullmatch(
         r"[A-Za-z0-9_-]{16,80}", request_id
     ):
@@ -245,4 +277,4 @@ def compare(
     t = _request(api_key, payload=payload, nonce=request_id)
     if t["status"] != "succeeded" and wait is not False:
         t = _wait(t["id"], api_key, t["delay"])
-    return _report(dict(task=t), False, prompt)
+    return dict(dryRun=False, task=t)

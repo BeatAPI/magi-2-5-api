@@ -1,7 +1,7 @@
 {
   "name": "@beatapi/magi-2-5-api",
-  "version": "0.1.0",
-  "description": "MAGI-2.5 API preview | Python and TypeScript SDK for migration planning on BeatAPI. Compare readiness with MAGI-2.",
+  "version": "0.2.0",
+  "description": "SDK for MAGI-2.5 Beta on BeatAPI. Plan text and reference videos offline. Paid generation requires explicit approval.",
   "homepage": "https://beatapi.io/magi-2-5-api",
   "repository": {
     "type": "git",
@@ -18,8 +18,7 @@
     "video-generation",
     "python",
     "typescript",
-    "agent-skills",
-    "migration"
+    "reference-to-video"
   ],
   "files": [
     "client.cjs",
