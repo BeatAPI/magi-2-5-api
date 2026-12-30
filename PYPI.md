@@ -1,33 +1,62 @@
-# MAGI-2.5 Beta for Python
+# MAGI-2.5 API Python SDK
 
-[BeatAPI overview](https://beatapi.io/magi-2-5-api) · [Beta API contract](https://beatapi.io/docs/api-reference/video-api/magi-2-5-beta) · [Current pricing](https://api.beatapi.io/v1/pricing)
+MAGI-2.5 is Sand.ai's 1080p synced-audio video generation model (released December 28, 2026) for 4–30 second clips, `@video1` remakes, and shot extensions.
+The `beatapi-magi-2-5` Python package provides offline planning and approved generation for the [MAGI-2.5 API](https://beatapi.io/magi-2-5-api), following the [MAGI-2.5 API documentation](https://beatapi.io/docs/api-reference/video-api/magi-2-5-beta).
 
-Preview an eight-second video request locally with Python 3.10+ and `beatapi-magi-2-5` 0.2.0. This example needs no key and makes no network requests.
+[MAGI-2.5 video examples and prompts](https://beatapi.io/magi-2-5-prompts) · [API pricing](https://beatapi.io/pricing)
+
+## MAGI-2.5 API specs
+
+| Setting | Value |
+| --- | --- |
+| Model ID | `magi-2.5-beta` |
+| Duration | 4–30 whole seconds (default 5) |
+| Resolution | 1080p |
+| Aspect ratios | 16:9 (default), 9:16, 1:1, 4:3, 3:4, 21:9 |
+| Synced audio | Always on, included at no extra cost |
+| Multimodal references | Up to 10 images, 5 videos and 5 audio clips at no extra cost |
+| Pricing | $1.20 per clip for any supported duration (December 2026) |
+| Failed-job refund | Automatic 100% refund for failed or moderation-blocked jobs |
+
+## Preview without credentials
+
+Use Python 3.10+ with version 0.2.0. From a trusted [SDK checkout](https://github.com/BeatAPI/magi-2-5-api), run `python -m pip install .` in a virtual environment.
 
 ```python
 from beatapi_magi_2_5 import plan
 
-prompt = "Follow a paper boat under a stone arch in the rain."
-draft = plan(prompt, 8)
-assert draft["dryRun"]
-assert draft["request"]["generate_audio"] is True
-print(draft["request"]["model"], draft["request"]["duration"])
+draft = plan("Track a paper boat under a bridge. Rain taps the water.", 8)
+assert draft["dryRun"] and draft["request"]["model"] == "magi-2.5-beta"
+print(draft["request"]["duration"])  # 8
 ```
 
-The example prints `magi-2.5-beta 8`. Omit the duration for five seconds. Choose 4–30 whole seconds at 1080p with synchronized sound. The default aspect ratio is `16:9`. For portrait video, pass `aspect_ratio="9:16"`.
+For a remake, pass `reference_videos=["https://media.example.com/shot.mp4"]` to `plan` and name `@video1` in the prompt. Replace the sample URL with an authorized public HTTPS file. Offline validation does not fetch references.
 
-For reference footage, supply lists of public HTTPS URLs in `reference_images` (up to 10), `reference_videos` (up to 5) or `reference_audios` (up to 5). Refer to them by position in your prompt with `@image1`, `@video1` and `@audio1`. Each video or audio clip must last 2–30 seconds, with a 30-second total per kind. Check rights, media format, duration and accessibility separately. Planning validates the request structure without fetching files or checking service availability.
+## Approve one paid generation
 
-## Moving from 0.1.0
+Review the draft and current [API pricing](https://beatapi.io/pricing) with the payer. After explicit approval, save a fresh UUID privately and call the helper once with the reviewed inputs, a server-side key and a task ID storage callback. Approval defaults to false. The SDK has no cross-call lock.
 
-Replace `compare` with `plan` and read `draft["request"]`. The old MAGI-2 baseline approval cannot authorize a Beta job. Start with a new preview and a new decision about cost. No video was generated to test this package.
+`generate` sends one `POST /v1/videos/tasks` with the UUID as `Idempotency-Key`. With waiting disabled, save the task ID before calling `poll`. An immediate success needs no polling.
 
-## Approve one paid video
+```python
+from beatapi_magi_2_5 import generate, plan, poll
 
-On 2026-12-29 the published Beta rate was USD 1.20 per video for all supported durations. Check the current price and obtain explicit approval for this exact request. Without approval, stop at the local draft.
+def submit_video(prompt, duration, key, uid, save_task_id, *, approved=False, **inputs):
+    if approved is not True:
+        return plan(prompt, duration, **inputs)
+    result = generate(
+        prompt, duration, **inputs,
+        confirm_beta_paid=True, api_key=key, request_id=uid, wait=False
+    )
+    if result["dryRun"]:
+        return result
+    t = result["task"]
+    save_task_id(t["id"])
+    if t["status"] in ("queued", "processing"):
+        result = poll(t["id"], api_key=key, initial_delay=t["delay"])
+    return result["task"]["urls"]
+```
 
-Only after approval, import `generate` and `poll` from `beatapi_magi_2_5`. Call `generate` once with the same shot inputs and the options `confirm_beta_paid=True, api_key=key, request_id=uid, wait=False`. Load the key server-side and save a fresh UUID string as `uid` for this job. Keep the key, inputs, IDs and results private.
+After HTTP 409, timeout or uncertain delivery, check task history. Never resubmit automatically. A local timeout does not cancel a remote task. Polling uses `GET /v1/tasks/{task_id}` with an eight-second default interval for pending jobs, at most 60 reads in ten minutes and a 20-second request limit.
 
-Save `t = result["task"]` from the returned result. For a pending task, use `result = poll(t["id"], api_key=key, initial_delay=t["delay"])` to read that job. On success, read `result["task"]["urls"]`. The SDK polls without registering callbacks or downloading the video.
-
-The SDK never retries a submission automatically. Calling it twice can send two requests. After a timeout, an uncertain response or HTTP 409, check task history first. An idempotent replay requires the same key, path and byte-identical body within 24 hours of a successful request. Polling follows the server interval, defaulting to eight seconds when omitted. It stops after 60 reads or ten minutes, with a 20-second limit per request. A local timeout does not cancel the remote job.
+Keep keys, prompts, IDs and media links private. Generated URLs last at least 72 hours. Save the MP4 to your own storage.
