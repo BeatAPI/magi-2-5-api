@@ -1,4 +1,8 @@
-"""MAGI-2.5 Beta. Planning never submits a task."""
+"""[INPUT]: model.json 和标准库 HTTPS 客户端。
+[OUTPUT]: plan、generate 和 poll。
+[POS]: Python SDK 区分本地预览、单次提交与只读查询。
+[PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
+"""
 
 import http.client
 import json
@@ -66,7 +70,7 @@ def plan(
         or resolution != "1080p"
         or generate_audio is not True
     ):
-        raise MagiError("Invalid Beta video settings")
+        raise MagiError("Invalid MAGI-2.5 video settings")
     payload = dict(
         model=MODEL,
         prompt=prompt,
@@ -76,7 +80,7 @@ def plan(
         generate_audio=True,
     )
     if refs.keys() - _CAPS.keys():
-        raise MagiError("Unsupported Beta parameters")
+        raise MagiError("Unsupported MAGI-2.5 parameters")
     for field, limit in _CAPS.items():
         if field not in refs:
             continue
@@ -223,7 +227,7 @@ def _request(key, task_id=None, payload=None, nonce=None, *, deadline=None):
 
 
 def poll(task_id: str, *, api_key: str, initial_delay: int = 0) -> dict:
-    """Read a Beta task with GET only."""
+    """Read a MAGI-2.5 task with GET only."""
     return dict(dryRun=False, task=_wait(task_id, api_key, initial_delay))
 
 
@@ -250,7 +254,7 @@ def _wait(task_id, api_key, initial_delay):
             delay = t["delay"]
         raise MagiError("Polling limit reached")
     except MagiError as err:
-        raise MagiError(f"{task_id} — {err}") from None
+        raise MagiError(f"{task_id}: {err}") from None
 
 
 def generate(
@@ -263,7 +267,7 @@ def generate(
     wait=True,
     **inputs,
 ) -> dict:
-    """Only explicit Beta approval sends a request."""
+    """Only explicit MAGI-2.5 approval sends a request."""
     draft = plan(prompt, duration, **inputs)
     if confirm_beta_paid is not True:
         return draft

@@ -1,44 +1,68 @@
-# MAGI-2.5 Beta | Python and TypeScript SDK
+# MAGI-2.5 API: Python and TypeScript SDK
 
-[BeatAPI overview](https://beatapi.io/magi-2-5-api) · **[Beta API docs](https://beatapi.io/docs/api-reference/video-api/magi-2-5-beta)** | Earlier coverage · [GitBook](https://beatapi.gitbook.io/beatapi/model-guides/magi-2-5-api-guide) · [Spotify EP18](https://open.spotify.com/episode/4Ocvc2pnZ9D3D5NZxC58st) · [Zenodo preprint](https://zenodo.org/records/25748790)
+MAGI-2.5 is Sand.ai's 1080p synced-audio video generation model (released December 28, 2026) for 4–30 second clips, `@video1` remakes, and shot extensions.
+The Python and TypeScript SDKs provide offline planning and approved generation for the [MAGI-2.5 API](https://beatapi.io/magi-2-5-api), following the [MAGI-2.5 API documentation](https://beatapi.io/docs/api-reference/video-api/magi-2-5-beta).
 
-Plan a shot locally with version 0.2.0. Check the model and duration before spending credits. **Keep payment approval off until you review the request and its cost.**
+[MAGI-2.5 video examples and prompts](https://beatapi.io/magi-2-5-prompts) · [API pricing](https://beatapi.io/pricing)
 
-![MAGI-2.5 API for Python and TypeScript](cover.png)
+![MAGI-2.5 API Python and TypeScript SDK](cover.png)
 
-## Preview a request without a key
+## MAGI-2.5 API specs
 
-Use a trusted 0.2.0 checkout with Python 3.10+ or Node.js 22.14+. Registry publication is pending. With the 0.2.0 SDK installed, both examples print `magi-2.5-beta` and `8`. Neither sends a request.
+| Setting | Value |
+| --- | --- |
+| Model ID | `magi-2.5-beta` |
+| Duration | 4–30 whole seconds (default 5) |
+| Resolution | 1080p |
+| Aspect ratios | 16:9 (default), 9:16, 1:1, 4:3, 3:4, 21:9 |
+| Synced audio | Always on, included at no extra cost |
+| Multimodal references | Up to 10 images, 5 videos and 5 audio clips at no extra cost |
+| Pricing | $1.20 per clip for any supported duration (December 2026) |
+| Failed-job refund | Automatic 100% refund for failed or moderation-blocked jobs |
+
+The `magi-2.5-beta` model accepts 1–15,000 prompt characters. Setting `generate_audio: false` returns HTTP 400. Use the [MAGI-2 API](https://beatapi.io/magi-2-api) for silent clips or fixed start and end frames.
+
+## Plan offline with Python and TypeScript
+
+Use a trusted 0.2.0 checkout. For Python 3.10+, run `python -m pip install .` in a virtual environment and try `python examples/demo.py`. For Node.js 22.14+, run `npm ci --ignore-scripts`, `npm run build` and `node dist/examples/demo.js`. Dependency installation may use the network. Neither `plan` example needs a key.
 
 ```python
 from beatapi_magi_2_5 import plan
 
-prompt = "Follow a paper boat under a stone arch in the rain."
-draft = plan(prompt, 8)
-assert draft["dryRun"]
-print(draft["request"]["model"], draft["request"]["duration"])
+draft = plan("Track a paper boat under a bridge. Rain taps the water.", 8)
+assert draft["dryRun"] and draft["request"]["model"] == "magi-2.5-beta"
+print(draft["request"]["duration"])  # 8
 ```
 
 ```ts
 import { plan } from "@beatapi/magi-2-5-api";
-const input = { prompt: "Follow a paper boat under a stone arch in the rain.", duration: 8 };
-const draft = plan(input);
-console.log(draft.request.model, draft.request.duration);
+
+const draft = plan({
+  prompt: "Track a paper boat under a bridge. Rain taps the water.",
+  duration: 8,
+});
+console.log(draft.request.model, draft.request.duration); // magi-2.5-beta 8
 ```
 
-From a trusted source checkout, install into a virtual environment with `python -m pip install .` and run `python examples/demo.py`. For TypeScript, run `npm ci --ignore-scripts`, `npm run build` and `node dist/examples/demo.js`. These demos use the five-second default. Dependency installation can require network access.
+## Add multimodal references
 
-Choose 4–30 whole seconds. For portrait video, set `aspect_ratio` to `9:16`. The SDK requests 1080p with audio. Optional `reference_images`, `reference_videos` and `reference_audios` take arrays of public HTTPS links (up to 10, 5 and 5 respectively). The preview checks structure locally. Check media access and duration separately against the Beta docs.
+Pass the fields below as Python keyword arguments or as properties of the TypeScript input object. Use `{}` for text alone. For a remake, try “Keep the camera movement from @video1, match the lighting in @image1 and time the cut to @audio1.” Replace the sample URLs with public HTTPS files you have permission to use.
 
-## Migrate from 0.1.0
+```json
+{
+  "reference_images": ["https://media.example.com/light.webp"],
+  "reference_videos": ["https://media.example.com/motion.mp4"],
+  "reference_audios": ["https://media.example.com/cue.wav"]
+}
+```
 
-Replace `compare` and the MAGI-2 baseline with a fresh Beta plan. Read `request.model` instead of `target.verifyBeforeMigration`. Old approvals and task IDs do not carry over. The preview cannot verify service availability or output quality.
+Reference numbers start at 1 within each array. Each video or audio file must last 2–30 seconds, with separate 30-second totals for video and audio. Offline planning cannot verify file access or runtime.
 
-## Approve one paid video
+## Approve one paid generation
 
-Review the exact preview and [current price](https://api.beatapi.io/v1/pricing) with the person paying. Use these functions on a trusted server. Calling them without approval returns a local draft. Pass approval only for the reviewed inputs and cost, a server-side key and a fresh UUID string for this job. Keep the UUID privately before submitting.
+Review the draft and current [API pricing](https://beatapi.io/pricing) with the payer. After explicit approval, save a fresh UUID privately and call the helper once with the reviewed inputs, a server-side key and a task ID storage callback. Approval defaults to false. The SDK has no cross-call lock.
 
-Supply a function that saves the returned task ID privately before polling. Use an async callback in TypeScript and a synchronous callback in Python. Call the submission function once. It returns the final video URLs after success. A queued or processing response needs status reads, while an immediate success needs none.
+`generate` sends one `POST /v1/videos/tasks` with the UUID as `Idempotency-Key`. With waiting disabled, save the task ID before calling `poll`. An immediate success needs no polling.
 
 ### TypeScript
 
@@ -87,8 +111,21 @@ def submit_video(prompt, duration, key, uid, save_task_id, *, approved=False, **
     return result["task"]["urls"]
 ```
 
-The SDK has no cross-call lock. Let errors stop the operation. If saving the ID or checking status fails, recover the existing job through task history or use `poll` with its known ID. The SDK does not download the video.
+After HTTP 409, timeout or uncertain delivery, check task history. Never resubmit automatically. A local timeout does not cancel a remote task. Polling uses `GET /v1/tasks/{task_id}` with an eight-second default interval for pending jobs, at most 60 reads in ten minutes and a 20-second request limit.
 
-After HTTP 409, an interrupted submission or a timeout, check task history before taking any further action. Never resubmit automatically. Polling stops after 60 reads or ten minutes, with a 20-second limit per request. A local timeout does not cancel a remote job. Keep keys, prompts, IDs and output links private. No paid generation was tested for this guide.
+Keep keys, prompts, IDs and media links private. Generated URLs last at least 72 hours. Save the MP4 to your own storage.
 
-[Self-hosting cost study · replication files (v2026.12.1)](https://github.com/BeatAPI/open-weight-video-api-economics-benchmark/releases/tag/v2026.12.1) · [BeatAPI gallery](https://beatapi.io/magi-2-5-prompts)
+## Upgrade from 0.1.0 to 0.2.0
+
+Replace `compare` and the MAGI-2 baseline with `plan`. Read `request.model` instead of `target.verifyBeforeMigration`. Discard old approvals and task IDs.
+
+## Companion MAGI-2.5 repositories
+
+| Repository | Use |
+| --- | --- |
+| [magi-2-5-api](https://github.com/BeatAPI/magi-2-5-api) | Python and TypeScript SDK |
+| [magi-2-5-mcp](https://github.com/BeatAPI/magi-2-5-mcp) | MCP tools over stdio |
+| [n8n-nodes-magi-2-5](https://github.com/BeatAPI/n8n-nodes-magi-2-5) | Manual n8n workflow |
+| [comfyui-magi-2-5](https://github.com/BeatAPI/comfyui-magi-2-5) | ComfyUI workflow node |
+| [awesome-magi-2-5-prompts](https://github.com/BeatAPI/awesome-magi-2-5-prompts) | 1080p examples and bilingual prompts |
+| [open-weight video API economics benchmark](https://github.com/BeatAPI/open-weight-video-api-economics-benchmark) | Self-hosting cost comparisons |
