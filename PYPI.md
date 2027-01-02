@@ -3,7 +3,7 @@
 MAGI-2.5 is Sand.ai's 1080p synced-audio video generation model (released December 28, 2026) for 4–30 second clips, `@video1` remakes, and shot extensions.
 The `beatapi-magi-2-5` Python package provides offline planning and approved generation for the [MAGI-2.5 API](https://beatapi.io/magi-2-5-api), following the [MAGI-2.5 API documentation](https://beatapi.io/docs/api-reference/video-api/magi-2-5).
 
-[MAGI-2.5 video examples and prompts](https://beatapi.io/magi-2-5-prompts) · [API pricing](https://beatapi.io/pricing)
+[MAGI-2.5 video examples and prompts](https://beatapi.io/magi-2-5-prompts) · [API pricing](https://beatapi.io/pricing) · [Video walkthrough](#video-walkthrough)
 
 ## MAGI-2.5 API specs
 
@@ -17,6 +17,20 @@ The `beatapi-magi-2-5` Python package provides offline planning and approved gen
 | Multimodal references | Up to 10 images, 5 videos and 5 audio clips at no extra cost |
 | Pricing | $1.20 per clip for any supported duration (December 2026) |
 | Failed-job refund | Automatic 100% refund for failed or moderation-blocked jobs |
+
+## Video walkthrough
+
+[![MAGI-2.5 API Beta | $1.20 per 1080p Video with Sound, Pricing & Python Guide](https://i.ytimg.com/vi/uOxIEkwsLIw/maxresdefault.jpg)](https://www.youtube.com/watch?v=uOxIEkwsLIw)
+
+Watch the 3m25s English walkthrough on YouTube: [MAGI-2.5 API Beta | $1.20 per 1080p Video with Sound, Pricing & Python Guide](https://www.youtube.com/watch?v=uOxIEkwsLIw)
+
+- `00:00` MAGI-2.5 API Live Overview
+- `00:35` MAGI-2.5 vs MAGI-2 (482B Open Weights)
+- `01:20` Real Pricing & Multi-Model Routing Math
+- `02:10` MAGI-2.5 Beta API Request & Limits
+- `02:50` Quick Start & Migration Links
+
+Russian version (3m24s): [MAGI-2.5 API Beta | 120 ₽/видео в 1080p со звуком, цены и пример на Python](https://www.youtube.com/watch?v=UN4KIm1tjnQ)
 
 ## Preview without credentials
 
