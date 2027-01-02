@@ -24,7 +24,7 @@ The `magi-2.5-beta` model accepts 1–15,000 prompt characters. Setting `generat
 
 ## Plan offline with Python and TypeScript
 
-Use a trusted 0.2.0 checkout. For Python 3.10+, run `python -m pip install .` in a virtual environment and try `python examples/demo.py`. For Node.js 22.14+, run `npm ci --ignore-scripts`, `npm run build` and `node dist/examples/demo.js`. Dependency installation may use the network. Neither `plan` example needs a key.
+Use a trusted 0.2.1 checkout. For Python 3.10+, run `python -m pip install .` in a virtual environment and try `python examples/demo.py`. For Node.js 22.14+, run `npm ci --ignore-scripts`, `npm run build` and `node dist/examples/demo.js`. Dependency installation may use the network. Neither `plan` example needs a key.
 
 ```python
 from beatapi_magi_2_5 import plan

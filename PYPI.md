@@ -20,7 +20,7 @@ The `beatapi-magi-2-5` Python package provides offline planning and approved gen
 
 ## Preview without credentials
 
-Use Python 3.10+ with version 0.2.0. From a trusted [SDK checkout](https://github.com/BeatAPI/magi-2-5-api), run `python -m pip install .` in a virtual environment.
+Use Python 3.10+ with version 0.2.1. From a trusted [SDK checkout](https://github.com/BeatAPI/magi-2-5-api), run `python -m pip install .` in a virtual environment.
 
 ```python
 from beatapi_magi_2_5 import plan
