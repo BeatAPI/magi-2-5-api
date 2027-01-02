@@ -12,7 +12,7 @@ license = "MIT"
 dependencies = []
 [project.urls]
 Homepage = "https://beatapi.io/magi-2-5-api"
-Documentation = "https://beatapi.io/docs/api-reference/video-api/magi-2-5-beta"
+Documentation = "https://beatapi.io/docs/api-reference/video-api/magi-2-5"
 Pricing = "https://beatapi.io/pricing"
 "Prompt Gallery" = "https://beatapi.io/magi-2-5-prompts"
 Repository = "https://github.com/BeatAPI/magi-2-5-api"
